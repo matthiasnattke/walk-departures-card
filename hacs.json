@@ -1,0 +1,6 @@
+{
+  "name": "Walk Departures Card",
+  "filename": "walk-departures-card.js",
+  "render_readme": true,
+  "homeassistant": "2025.1.0"
+}
