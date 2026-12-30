@@ -1,6 +1,6 @@
 /* Walk Departures Card – departure board that knows how long you walk and says when to leave.
    All Home Assistant languages, follows the user's language.  MIT License – see LICENSE */
-const WDP_VERSION = '1.0.0';
+const WDP_VERSION = '1.1.0';
 // English and German are built in. All other languages of Home Assistant are in walk-departures-card-lang.js (made from translations/*.json) and are loaded when needed.
 const WDP_ALIAS = { 'es-419': 'es', gsw: 'de', nn: 'nb', no: 'nb' };
 const WDP_CODES = ['af', 'ar', 'bg', 'bn', 'bs', 'ca', 'cs', 'cy', 'da', 'el', 'eo', 'es', 'et', 'eu', 'fa', 'fi', 'fr', 'fy', 'ga', 'gl', 'he', 'hi', 'hr', 'hu', 'hy', 'id', 'is', 'it', 'ja', 'ka', 'ko', 'lb', 'lt', 'lv', 'mk', 'ml', 'ms', 'nb', 'nl', 'pl', 'pt', 'pt-BR', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr', 'sr-Latn', 'sv', 'ta', 'te', 'th', 'tr', 'uk', 'ur', 'vi', 'zh-Hans', 'zh-Hant'];
@@ -144,6 +144,8 @@ button{font:inherit;font-size:13px;border:0;border-radius:99px;padding:7px 14px;
 svg text{font-family:inherit}`;
 // Attribute names of the usual departure integrations; the first one that fits is taken.
 const WDP_LISTS = ['next_departures', 'departures', 'next', 'departure_board', 'stop_events', 'data'];
+const WDP_LINE = ['line_name', 'line.name', 'line', 'route', 'train', 'number', 'route_short_name'];
+const WDP_DEST = ['destination', 'direction', 'headsign', 'final_stop', 'towards', 'trip_headsign'];
 const wdpList = (s, own) => { const a = (s && s.attributes) || {}, k = [own, ...WDP_LISTS].find((x) => x && Array.isArray(a[x])); return k ? a[k] : null; };
 const wdpPick = (d, keys) => { for (const k of keys) { const v = k.split('.').reduce((o, x) => (o == null ? o : o[x]), d); if (v != null && v !== '' && typeof v !== 'object') return v; } return null; };
 const wdpTime = (v) => {
@@ -151,8 +153,9 @@ const wdpTime = (v) => {
   const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(v).trim()); if (m) { const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); if (d.getTime() < Date.now() - 6 * 36e5) d.setDate(d.getDate() + 1); return d.getTime(); }
   return new Date(v).getTime();
 };
+const wdpIs = (h, i) => i.startsWith('sensor.') && (wdpList(h && h.states && h.states[i]) || []).some((d) => d && typeof d === 'object' && wdpPick(d, WDP_LINE) != null && wdpPick(d, WDP_DEST) != null);
 class WalkDeparturesCard extends HTMLElement {
-  static getStubConfig(h) { const S = (h && h.states) || {}; return { entity: Object.keys(S).find((i) => i.startsWith('sensor.') && (wdpList(S[i]) || []).some((d) => d && typeof d === 'object')) || '', walk: 5 }; }
+  static getStubConfig(h) { const S = (h && h.states) || {}; return { entity: (Object.keys(S).find((i) => wdpIs(h, i)) || Object.keys(S).find((i) => i.startsWith('sensor.') && (wdpList(S[i]) || []).some((d) => d && typeof d === 'object'))) || '', walk: 5 }; }
   static getConfigForm() {
     const num = (min, max) => ({ number: { mode: 'box', min, max } }), txt = { text: {} };
     return WDP_FORMOF((T) => [
@@ -178,7 +181,7 @@ class WalkDeparturesCard extends HTMLElement {
       if (!Number.isFinite(real)) { const m = Number(wdpPick(d, ['due_in', 'minutes', 'countdown', 'in'])); real = Number.isFinite(plan) ? plan + (delay || 0) * 6e4 : Number.isFinite(m) && wdpPick(d, ['due_in', 'minutes', 'countdown', 'in']) != null ? now + m * 6e4 : NaN; }
       if (!Number.isFinite(delay)) delay = Number.isFinite(plan) ? (real - plan) / 6e4 : 0;
       const no = wdpPick(d, ['is_cancelled', 'isCancelled', 'cancelled', 'canceled']);
-      return { t: real, delay: Math.round(delay), sched: Number.isFinite(plan) ? plan : real - Math.round(delay) * 6e4, line: String(wdpPick(d, ['line_name', 'line.name', 'line', 'route', 'train', 'number', 'route_short_name']) || '').trim(), dest: String(wdpPick(d, ['destination', 'direction', 'headsign', 'final_stop', 'towards', 'trip_headsign']) || ''), plat: wdpPick(d, ['platform', 'track', 'plannedPlatform', 'stop_platform']), no: no === true || no === 1 || /^(true|1)$/i.test(String(no)), msgs: d.messages };
+      return { t: real, delay: Math.round(delay), sched: Number.isFinite(plan) ? plan : real - Math.round(delay) * 6e4, line: String(wdpPick(d, WDP_LINE) || '').trim(), dest: String(wdpPick(d, WDP_DEST) || ''), plat: wdpPick(d, ['platform', 'track', 'plannedPlatform', 'stop_platform']), no: no === true || no === 1 || /^(true|1)$/i.test(String(no)), msgs: d.messages };
     }).filter((r) => r.t > now - 30e3 && (!want.length || want.includes(r.line.toLowerCase()) || want.includes(r.line.split(/\s+/).pop().toLowerCase())) && (!dir || r.dest.toLowerCase().includes(dir))).sort((a, b) => a.t - b.t);
     // Some sources list the same journey twice.
     return l.filter((r, i) => !l.slice(0, i).some((o) => o.line === r.line && o.dest === r.dest && o.t === r.t));
@@ -214,6 +217,6 @@ li{display:flex;align-items:center;gap:10px;padding:7px 6px;font-size:15px;borde
 }
 if (!customElements.get('walk-departures-card')) customElements.define('walk-departures-card', WalkDeparturesCard);
 window.customCards = window.customCards || [];
-if (!window.customCards.some((c) => c.type === 'walk-departures-card')) window.customCards.push({ type: 'walk-departures-card', name: 'Walk Departures Card', description: 'Departure board that knows how long you walk and says when to leave', preview: true, documentationURL: 'https://github.com/matthiasnattke/walk-departures-card' });
+if (!window.customCards.some((c) => c.type === 'walk-departures-card')) window.customCards.push({ type: 'walk-departures-card', name: 'Walk Departures Card', description: 'Departure board that knows how long you walk and says when to leave', preview: true, documentationURL: 'https://github.com/matthiasnattke/walk-departures-card', getEntitySuggestion: (h, id) => (wdpIs(h, id) ? { config: { type: 'custom:walk-departures-card', entity: id, walk: 5 } } : null) });
 console.info(`%c WALK-DEPARTURES-CARD %c ${WDP_VERSION} `, 'color:#fff;background:#0a2a66;font-weight:700', 'color:#0a2a66;background:#fff');
 { const el = document.querySelector('home-assistant'); if (el && el.hass) WDP_LANG(el.hass); }
