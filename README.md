@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/matthiasnattke/walk-departures-card/main/images/icon.png" alt="" width="96" height="96">
+</p>
+
 # Walk Departures Card
 
 <p align="center">
